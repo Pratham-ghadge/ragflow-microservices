@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+python-multipart
+langchain-community
+langchain-core
+pypdf
+docx2txt
+python-dotenv
+

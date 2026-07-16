@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+langchain-text-splitters
+langchain-core
+nltk
+numpy
+python-dotenv
+sentence-transformers

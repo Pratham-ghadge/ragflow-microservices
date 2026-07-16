@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG Pipeline — AI Document Search</title>
+    <meta name="description" content="Upload documents and query them using AI-powered RAG pipeline with Langchain and Qdrant">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <!-- Animated background orbs -->
+    <div class="bg-orbs">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+        <div class="orb orb-3"></div>
+    </div>
+
+    <!-- Header -->
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <div class="logo-icon">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                        <polyline points="14,2 14,8 20,8"/>
+                        <circle cx="11.5" cy="14.5" r="2.5"/>
+                        <path d="m13.3 16.3 1.7 1.7"/>
+                    </svg>
+                </div>
+                <h1 class="logo-text">RAG<span>Pipeline</span></h1>
+            </div>
+            <div class="header-badge">
+                <span class="pulse-dot"></span>
+                AI-Powered Document Search
+            </div>
+        </div>
+    </header>
+
+    <main class="main-container">
+        <!-- Stats Bar -->
+        <div class="stats-bar" id="statsBar">
+            <div class="stat-item">
+                <div class="stat-icon">📄</div>
+                <div class="stat-info">
+                    <span class="stat-value" id="statDocs">0</span>
+                    <span class="stat-label">Documents</span>
+                </div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-icon">🧩</div>
+                <div class="stat-info">
+                    <span class="stat-value" id="statChunks">0</span>
+                    <span class="stat-label">Indexed Chunks</span>
+                </div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-icon">🔍</div>
+                <div class="stat-info">
+                    <span class="stat-value" id="statQueries">0</span>
+                    <span class="stat-label">Queries Made</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="content-grid">
+            <!-- Upload Section -->
+            <section class="card upload-card" id="uploadSection">
+                <div class="card-header">
+                    <h2>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="17,8 12,3 7,8"/>
+                            <line x1="12" y1="3" x2="12" y2="15"/>
+                        </svg>
+                        Upload Documents
+                    </h2>
+                    <button class="btn-icon" id="clearAllBtn" title="Clear all documents">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="3,6 5,6 21,6"/>
+                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="drop-zone" id="dropZone">
+                    <div class="drop-zone-content">
+                        <div class="drop-icon">
+                            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                                <polyline points="14,2 14,8 20,8"/>
+                                <line x1="12" y1="18" x2="12" y2="12"/>
+                                <polyline points="9,15 12,12 15,15"/>
+                            </svg>
+                        </div>
+                        <p class="drop-text">Drag & drop files here</p>
+                        <p class="drop-subtext">or click to browse</p>
+                        <div class="supported-formats">
+                            <span class="format-badge">PDF</span>
+                            <span class="format-badge">TXT</span>
+                            <span class="format-badge">CSV</span>
+                            <span class="format-badge">DOCX</span>
+                            <span class="format-badge">XLSX</span>
+                            <span class="format-badge">JSON</span>
+                        </div>
+                    </div>
+                    <input type="file" id="fileInput" multiple accept=".pdf,.txt,.csv,.xlsx,.docx,.json" hidden>
+                </div>
+
+                <!-- Upload progress -->
+                <div class="upload-progress hidden" id="uploadProgress">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressFill"></div>
+                    </div>
+                    <p class="progress-text" id="progressText">Uploading...</p>
+                </div>
+
+                <!-- File List -->
+                <div class="file-list" id="fileList"></div>
+            </section>
+
+            <!-- Query Section -->
+            <section class="card query-card" id="querySection">
+                <div class="card-header">
+                    <h2>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="11" cy="11" r="8"/>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                        </svg>
+                        Query Documents
+                    </h2>
+                </div>
+
+                <form class="query-form" id="queryForm">
+                    <div class="query-input-wrapper">
+                        <input
+                            type="text"
+                            id="queryInput"
+                            class="query-input"
+                            placeholder="Ask anything about your documents..."
+                            autocomplete="off"
+                            required
+                        >
+                        <button type="submit" class="query-submit" id="querySubmit">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="22" y1="2" x2="11" y2="13"/>
+                                <polygon points="22,2 15,22 11,13 2,9 22,2"/>
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="query-options">
+                        <label class="option-label">
+                            Top K Results:
+                            <select id="topKSelect" class="option-select">
+                                <option value="3">3</option>
+                                <option value="5" selected>5</option>
+                                <option value="10">10</option>
+                            </select>
+                        </label>
+                    </div>
+                </form>
+
+                <!-- Results Area -->
+                <div class="results-area" id="resultsArea">
+                    <div class="empty-state" id="emptyState">
+                        <div class="empty-icon">
+                            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                            </svg>
+                        </div>
+                        <p>Upload documents and ask questions to get AI-powered answers</p>
+                    </div>
+
+                    <!-- Loading state -->
+                    <div class="loading-state hidden" id="loadingState">
+                        <div class="loading-spinner"></div>
+                        <p>Analyzing your documents...</p>
+                    </div>
+
+                    <!-- Results container -->
+                    <div class="results-container hidden" id="resultsContainer">
+                        <!-- Relevance warning banner (shown when query doesn't match docs) -->
+                        <div class="no-relevance-banner hidden" id="noRelevanceBanner">
+                            <div class="banner-icon">⚠️</div>
+                            <div class="banner-text">
+                                <strong>No relevant content found</strong>
+                                <p>Your question doesn't appear to match the uploaded documents.</p>
+                            </div>
+                        </div>
+                        <div class="result-query" id="resultQuery"></div>
+                        <div class="result-answer" id="resultAnswer"></div>
+                        <div class="result-sources" id="resultSources"></div>
+                        <div class="result-chunks hidden" id="resultChunks"></div>
+                    </div>
+
+                    <!-- Error state -->
+                    <div class="error-state hidden" id="errorState">
+                        <div class="error-icon">⚠️</div>
+                        <p class="error-message" id="errorMessage"></p>
+                    </div>
+                </div>
+
+                <!-- Query History -->
+                <div class="query-history hidden" id="queryHistory">
+                    <h3>Recent Queries</h3>
+                    <div class="history-list" id="historyList"></div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Toast container -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script>
+        // ========== State ==========
+        let queryCount = 0;
+        const queryHistoryItems = [];
+
+        // ========== DOM Elements ==========
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const fileList = document.getElementById('fileList');
+        const uploadProgress = document.getElementById('uploadProgress');
+        const progressFill = document.getElementById('progressFill');
+        const progressText = document.getElementById('progressText');
+        const queryForm = document.getElementById('queryForm');
+        const queryInput = document.getElementById('queryInput');
+        const querySubmit = document.getElementById('querySubmit');
+        const topKSelect = document.getElementById('topKSelect');
+        const emptyState = document.getElementById('emptyState');
+        const loadingState = document.getElementById('loadingState');
+        const resultsContainer = document.getElementById('resultsContainer');
+        const errorState = document.getElementById('errorState');
+        const clearAllBtn = document.getElementById('clearAllBtn');
+        const queryHistory = document.getElementById('queryHistory');
+        const historyList = document.getElementById('historyList');
+
+        // ========== Drag & Drop ==========
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drag-over');
+        });
+
+        dropZone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-over');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-over');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                uploadFiles(files);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                uploadFiles(e.target.files);
+            }
+        });
+
+        // ========== Upload ==========
+        async function uploadFiles(files) {
+            const formData = new FormData();
+            for (const file of files) {
+                formData.append('files', file);
+            }
+
+            // Show progress
+            uploadProgress.classList.remove('hidden');
+            progressFill.style.width = '0%';
+            progressText.textContent = `Uploading ${files.length} file(s)...`;
+            dropZone.classList.add('uploading');
+
+            // Animate progress
+            let progress = 0;
+            const progressInterval = setInterval(() => {
+                progress = Math.min(progress + Math.random() * 15, 90);
+                progressFill.style.width = progress + '%';
+            }, 300);
+
+            try {
+                progressText.textContent = 'Uploading and indexing documents...';
+                const response = await fetch('/api/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                clearInterval(progressInterval);
+                const data = await response.json();
+
+                if (response.ok) {
+                    progressFill.style.width = '100%';
+                    progressText.textContent = '✓ ' + data.message;
+                    progressFill.classList.add('success');
+                    showToast(data.message, 'success');
+                    refreshDocumentList();
+
+                    setTimeout(() => {
+                        uploadProgress.classList.add('hidden');
+                        progressFill.classList.remove('success');
+                        dropZone.classList.remove('uploading');
+                    }, 2500);
+                } else {
+                    throw new Error(data.error || 'Upload failed');
+                }
+            } catch (err) {
+                clearInterval(progressInterval);
+                progressFill.style.width = '100%';
+                progressFill.classList.add('error');
+                progressText.textContent = '✗ ' + err.message;
+                showToast(err.message, 'error');
+                dropZone.classList.remove('uploading');
+
+                setTimeout(() => {
+                    uploadProgress.classList.add('hidden');
+                    progressFill.classList.remove('error');
+                }, 3000);
+            }
+
+            fileInput.value = '';
+        }
+
+        // ========== Query ==========
+        queryForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const query = queryInput.value.trim();
+            if (!query) return;
+
+            // Show loading
+            emptyState.classList.add('hidden');
+            resultsContainer.classList.add('hidden');
+            errorState.classList.add('hidden');
+            loadingState.classList.remove('hidden');
+            querySubmit.disabled = true;
+            querySubmit.classList.add('loading');
+
+            try {
+                const response = await fetch('/api/query', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        query: query,
+                        top_k: parseInt(topKSelect.value)
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    loadingState.classList.add('hidden');
+                    resultsContainer.classList.remove('hidden');
+
+                    // Handle no-relevance case
+                    const banner = document.getElementById('noRelevanceBanner');
+                    if (data.is_relevant === false) {
+                        banner.classList.remove('hidden');
+                    } else {
+                        banner.classList.add('hidden');
+                    }
+
+                    // Query
+                    document.getElementById('resultQuery').innerHTML =
+                        `<span class="query-label">Q:</span> ${escapeHtml(data.query)}`;
+
+                    // Answer with rich markdown rendering
+                    document.getElementById('resultAnswer').innerHTML = renderMarkdown(data.summary);
+
+                    // Sources with relevance scores
+                    const sourcesEl = document.getElementById('resultSources');
+                    if (data.sources && data.sources.length > 0) {
+                        sourcesEl.innerHTML = `
+                            <div class="sources-header">
+                                <h4>📎 Sources</h4>
+                                <span class="sources-count">${data.sources.length} source${data.sources.length > 1 ? 's' : ''}</span>
+                            </div>
+                            <div class="sources-list">
+                                ${data.sources.map(s => {
+                                    const name = typeof s === 'string' ? s.split('/').pop() : s.name;
+                                    const relevance = typeof s === 'object' ? s.relevance : null;
+                                    const relevanceClass = relevance >= 70 ? 'high' : relevance >= 40 ? 'medium' : 'low';
+                                    return `
+                                        <div class="source-item">
+                                            <div class="source-name">
+                                                <span class="source-dot ${relevanceClass}"></span>
+                                                ${escapeHtml(name)}
+                                            </div>
+                                            ${relevance !== null ? `
+                                                <div class="source-relevance ${relevanceClass}">
+                                                    <div class="relevance-bar">
+                                                        <div class="relevance-fill" style="width: ${relevance}%"></div>
+                                                    </div>
+                                                    <span class="relevance-value">${relevance}%</span>
+                                                </div>
+                                            ` : ''}
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        `;
+                        sourcesEl.classList.remove('hidden');
+                    } else {
+                        sourcesEl.innerHTML = '';
+                        sourcesEl.classList.add('hidden');
+                    }
+
+                    // Matched chunks (collapsible)
+                    const chunksEl = document.getElementById('resultChunks');
+                    if (data.relevant_chunks && data.relevant_chunks.length > 0) {
+                        chunksEl.innerHTML = `
+                            <details class="chunks-details">
+                                <summary class="chunks-summary">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                                        <polyline points="14,2 14,8 20,8"/>
+                                    </svg>
+                                    View ${data.relevant_chunks.length} matched chunk${data.relevant_chunks.length > 1 ? 's' : ''}
+                                </summary>
+                                <div class="chunks-list">
+                                    ${data.relevant_chunks.map((chunk, i) => `
+                                        <div class="chunk-item">
+                                            <div class="chunk-header">
+                                                <span class="chunk-source">${escapeHtml(chunk.source)}</span>
+                                                <span class="chunk-similarity">${chunk.similarity}% match</span>
+                                            </div>
+                                            <p class="chunk-text">${escapeHtml(chunk.text)}</p>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </details>
+                        `;
+                        chunksEl.classList.remove('hidden');
+                    } else {
+                        chunksEl.classList.add('hidden');
+                    }
+
+                    // Track query
+                    queryCount++;
+                    document.getElementById('statQueries').textContent = queryCount;
+                    addToHistory(query);
+                } else {
+                    throw new Error(data.error || 'Query failed');
+                }
+            } catch (err) {
+                loadingState.classList.add('hidden');
+                errorState.classList.remove('hidden');
+                document.getElementById('errorMessage').textContent = err.message;
+                showToast(err.message, 'error');
+            }
+
+            querySubmit.disabled = false;
+            querySubmit.classList.remove('loading');
+        });
+
+        // ========== Rich Markdown Renderer ==========
+        function renderMarkdown(text) {
+            if (!text) return '<p class="empty-answer">No answer generated.</p>';
+
+            let html = escapeHtml(text);
+
+            // Code blocks (``` ... ```)
+            html = html.replace(/```(\w*)\n?([\s\S]*?)```/g, (match, lang, code) => {
+                return `<div class="code-block"><div class="code-header">${lang || 'code'}</div><pre><code>${code.trim()}</code></pre></div>`;
+            });
+
+            // Inline code
+            html = html.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+
+            // Headers
+            html = html.replace(/^#### (.+)$/gm, '<h6 class="md-h4">$1</h6>');
+            html = html.replace(/^### (.+)$/gm, '<h5 class="md-h3">$1</h5>');
+            html = html.replace(/^## (.+)$/gm, '<h4 class="md-h2">$1</h4>');
+            html = html.replace(/^# (.+)$/gm, '<h3 class="md-h1">$1</h3>');
+
+            // Bold and italic
+            html = html.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
+            html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+            html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+
+            // Blockquotes
+            html = html.replace(/^&gt; (.+)$/gm, '<blockquote class="md-quote">$1</blockquote>');
+            // Merge adjacent blockquotes
+            html = html.replace(/<\/blockquote>\n<blockquote class="md-quote">/g, '<br>');
+
+            // Numbered lists
+            html = html.replace(/^(\d+)\. (.+)$/gm, '<li class="md-ol-item" value="$1">$2</li>');
+            html = html.replace(/((?:<li class="md-ol-item"[^>]*>.*<\/li>\n?)+)/g, '<ol class="md-ol">$1</ol>');
+
+            // Unordered lists (- items)
+            html = html.replace(/^- (.+)$/gm, '<li class="md-ul-item">$1</li>');
+            html = html.replace(/((?:<li class="md-ul-item">.*<\/li>\n?)+)/g, '<ul class="md-ul">$1</ul>');
+
+            // Horizontal rules
+            html = html.replace(/^---$/gm, '<hr class="md-hr">');
+
+            // Paragraphs — split by double newlines
+            const blocks = html.split(/\n\n+/);
+            html = blocks.map(block => {
+                block = block.trim();
+                if (!block) return '';
+                // Don't wrap elements that are already block-level
+                if (block.startsWith('<h') || block.startsWith('<ul') || block.startsWith('<ol') ||
+                    block.startsWith('<blockquote') || block.startsWith('<div') || block.startsWith('<hr') ||
+                    block.startsWith('<pre')) {
+                    return block;
+                }
+                // Convert single newlines to <br> within paragraphs
+                return '<p class="md-p">' + block.replace(/\n/g, '<br>') + '</p>';
+            }).join('\n');
+
+            return `<div class="markdown-body">${html}</div>`;
+        }
+
+        // ========== Document List ==========
+        async function refreshDocumentList() {
+            try {
+                const response = await fetch('/api/documents');
+                const data = await response.json();
+
+                document.getElementById('statDocs').textContent = data.files.length;
+                document.getElementById('statChunks').textContent = data.total_indexed_chunks;
+
+                if (data.files.length === 0) {
+                    fileList.innerHTML = '';
+                    return;
+                }
+
+                fileList.innerHTML = data.files.map(f => `
+                    <div class="file-item">
+                        <div class="file-icon">${getFileIcon(f.type)}</div>
+                        <div class="file-info">
+                            <span class="file-name">${escapeHtml(f.name)}</span>
+                            <span class="file-size">${formatSize(f.size)}</span>
+                        </div>
+                        <span class="file-type-badge">${f.type.toUpperCase()}</span>
+                    </div>
+                `).join('');
+            } catch (err) {
+                console.error('Failed to refresh documents:', err);
+            }
+        }
+
+        // ========== Clear All ==========
+        clearAllBtn.addEventListener('click', async () => {
+            if (!confirm('Are you sure you want to clear all documents and the index?')) return;
+
+            try {
+                const response = await fetch('/api/session', { method: 'DELETE' });
+                const data = await response.json();
+                showToast(data.message, 'success');
+                refreshDocumentList();
+                // Reset results
+                resultsContainer.classList.add('hidden');
+                errorState.classList.add('hidden');
+                emptyState.classList.remove('hidden');
+            } catch (err) {
+                showToast('Failed to clear documents', 'error');
+            }
+        });
+
+        // ========== Query History ==========
+        function addToHistory(query) {
+            queryHistoryItems.unshift(query);
+            if (queryHistoryItems.length > 5) queryHistoryItems.pop();
+
+            queryHistory.classList.remove('hidden');
+            historyList.innerHTML = queryHistoryItems.map(q => `
+                <button class="history-item" onclick="rerunQuery('${escapeHtml(q).replace(/'/g, "\\'")}')">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>
+                    ${escapeHtml(q)}
+                </button>
+            `).join('');
+        }
+
+        function rerunQuery(query) {
+            queryInput.value = query;
+            queryForm.dispatchEvent(new Event('submit'));
+        }
+
+        // ========== Helpers ==========
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function formatSize(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+        }
+
+        // ========== Icons ==========
+        function getFileIcon(type) {
+            const icons = {
+                pdf: '📕', txt: '📝', csv: '📊',
+                xlsx: '📗', docx: '📘', json: '📋'
+            };
+            return icons[type] || '📄';
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = `toast toast-${type}`;
+            toast.innerHTML = `
+                <span class="toast-icon">${type === 'success' ? '✓' : type === 'error' ? '✗' : 'ℹ'}</span>
+                <span class="toast-message">${escapeHtml(message)}</span>
+            `;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => toast.classList.add('show'));
+
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        // ========== Init ==========
+        refreshDocumentList();
+    </script>
+</body>
+</html>
