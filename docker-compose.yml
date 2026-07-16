@@ -1,7 +1,104 @@
+# services:
+
+#   rag-gateway:
+#     image: rag-gateway
+#     container_name: rag-gateway
+
+#     ports:
+#       - "5000:5000"
+
+#     environment:
+#       GROQ_API_KEY: ${GROQ_API_KEY}
+#       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-prod-rag-secret-key-12345!}
+
+#       INGEST_SERVICE_URL: http://rag-ingestion:8002
+#       PREPROCESS_SERVICE_URL: http://rag-preembed:8000
+#       VECTOR_SERVICE_URL: http://rag-vectorapi:8001
+
+#       CHUNK_SIZE: 1000
+#       CHUNK_OVERLAP: 200
+
+#     depends_on:
+#       - rag-ingestion
+#       - rag-preembed
+#       - rag-vectorapi
+
+#     restart: unless-stopped
+
+#     networks:
+#       - rag-network
+
+#   rag-ingestion:
+#     image: rag-ingestion
+#     container_name: rag-ingestion
+
+#     ports:
+#       - "8002:8002"
+
+#     restart: unless-stopped
+
+#     networks:
+#       - rag-network
+
+#   rag-preembed:
+#     image: rag-preembed
+#     container_name: rag-preembed
+
+#     ports:
+#       - "8000:8000"
+
+#     restart: unless-stopped
+
+#     networks:
+#       - rag-network
+
+#   rag-vectorapi:
+#     image: rag-vectorapi
+#     container_name: rag-vectorapi
+
+#     ports:
+#       - "8001:8001"
+
+#     environment:
+#       QDRANT_URL: http://qdrant:6333
+
+#     depends_on:
+#       - qdrant
+
+#     restart: unless-stopped
+
+#     networks:
+#       - rag-network
+
+#   qdrant:
+#     image: qdrant/qdrant:latest
+#     container_name: qdrant
+
+#     ports:
+#       - "6333:6333"
+#       - "6334:6334"
+
+#     volumes:
+#       - qdrant_storage:/qdrant/storage
+
+#     restart: unless-stopped
+
+#     networks:
+#       - rag-network
+
+# volumes:
+#   qdrant_storage:
+
+# networks:
+#   rag-network:
+#     driver: bridge
+
+
+
 services:
 
   rag-gateway:
-    image: rag-gateway
+    image: prath1m/rag-gateway:latest
     container_name: rag-gateway
 
     ports:
@@ -29,7 +126,7 @@ services:
       - rag-network
 
   rag-ingestion:
-    image: rag-ingestion
+    image: prath1m/rag-ingestion:latest
     container_name: rag-ingestion
 
     ports:
@@ -41,7 +138,7 @@ services:
       - rag-network
 
   rag-preembed:
-    image: rag-preembed
+    image: prath1m/rag-preembed:latest
     container_name: rag-preembed
 
     ports:
@@ -53,7 +150,7 @@ services:
       - rag-network
 
   rag-vectorapi:
-    image: rag-vectorapi
+    image: prath1m/rag-vectorapi:latest
     container_name: rag-vectorapi
 
     ports:
@@ -92,3 +189,5 @@ volumes:
 networks:
   rag-network:
     driver: bridge
+
+    
