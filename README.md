@@ -89,12 +89,8 @@ flowchart TB
         Gateway <-->|HTTP POST: Port 8001 /vectors & /query| VectorAPI[rag-vectorapi]
     end
 
-    VectorAPI <-->|TCP: Port 6333| Qdrant[(Qdrant DB)]
+    VectorAPI <-->|HTTPS / API Key| Qdrant[(Qdrant Cloud API)]
     Gateway -->|HTTPS / API Key| Groq[Groq Llama-3.1 API]
-    
-    subgraph "Storage Bounds"
-        Qdrant <-->|Mount| Vol[(qdrant_storage)]
-    end
 ```
 
 ### Deployment Network Architecture
@@ -107,8 +103,9 @@ flowchart LR
         GatewayContainer -->|Internal DNS| IngestionContainer[rag-ingestion Container:8002]
         GatewayContainer -->|Internal DNS| PrepContainer[rag-preembed Container:8000]
         GatewayContainer -->|Internal DNS| VectorContainer[rag-vectorapi Container:8001]
-        VectorContainer -->|Internal DNS| QdrantContainer[qdrant Container:6333]
     end
+    
+    VectorContainer -->|HTTPS| QdrantCloud[(Qdrant Cloud)]
 ```
 
 ### Detailed Network & Communication Specifications
@@ -116,7 +113,7 @@ flowchart LR
 *   **`rag-gateway` ➔ `rag-ingestion`**: Internal REST call over the bridge network (`http://rag-ingestion:8002/upload`). Streams the binary files as multipart payloads.
 *   **`rag-gateway` ➔ `rag-preembed`**: Internal REST call (`http://rag-preembed:8000/preprocess-embed`). Sends a JSON payload containing raw document text, source name, and `session_id`.
 *   **`rag-gateway` ➔ `rag-vectorapi`**: Internal REST call (`http://rag-vectorapi:8001/vectors` or `/query`). Sends pre-calculated embedding coordinates, metadata, and the validating `session_id`.
-*   **`rag-vectorapi` ➔ `qdrant`**: Direct TCP connection (`http://qdrant:6333`) using the Qdrant gRPC or REST client. Pushes raw points or issues queries with boolean payload filter structures.
+*   **`rag-vectorapi` ➔ `qdrant`**: Outbound HTTPS connection to a managed **Qdrant Cloud** cluster. Pushes raw points or issues queries with boolean payload filter structures. Eliminates the need for complex persistent storage mounts.
 *   **`rag-gateway` ➔ Groq**: Outbound HTTPS request to Groq Cloud endpoints. Transmits the system instruction template, the user query, and the compiled context string under a secure authorization bearer token.
 
 ---
@@ -188,7 +185,7 @@ This service performs text normalization, NLTK-based lemmatization, document seg
 The Vector API service acts as a secure proxy to the external Qdrant instance.
 *   **Qdrant Client Proxy**: Rather than letting the Gateway talk directly to Qdrant, this service acts as a security barrier, structuring points, injecting payload constraints, and exposing endpoints for session-specific operations.
 *   **Payload Structuring**: When receiving chunks, it structures each point with a UUID and a payload containing `session_id`, `document_name`, `page`, `chunk_index`, and `text`.
-*   **Collection Management**: Ensures the shared collection `rag_documents` exists on startup with 384 dimensions and Cosine distance configuration.
+*   **Collection Management**: Ensures the shared collection `rag_documents_v2` exists on startup with 384 dimensions and Cosine distance configuration.
 *   **Folder Structure**:
     ```
     services/vectorstore/
@@ -202,7 +199,7 @@ The Vector API service acts as a secure proxy to the external Qdrant instance.
 ## 5. Qdrant Vector Database
 
 ### Collections, Points, and Payloads
-*   **Collections**: Equivalent to tables in a relational database. We utilize a single collection named `rag_documents`. This shared collection approach is highly performant compared to creating one collection per user, which incurs significant overhead.
+*   **Collections**: Equivalent to tables in a relational database. We utilize a single collection named `rag_documents_v2`. This shared collection approach is highly performant compared to creating one collection per user, which incurs significant overhead.
 *   **Points**: The fundamental records of Qdrant. Each point contains:
     1.  `id`: A unique UUID.
     2.  `vector`: A list of 384 floats representing the semantic coordinates.
@@ -515,65 +512,13 @@ docker build -t ragregistryportal.azurecr.io/rag-vectorapi:latest ./services/vec
 docker push ragregistryportal.azurecr.io/rag-vectorapi:latest
 ```
 
-### Step 4: Deploy Qdrant on Azure Container Apps with Persistent Storage
-Azure Container Apps supports mounting **Azure Files** shares for persistent storage.
+### Step 4: Provision Qdrant Cloud Database
+Instead of managing persistent volumes and stateful databases within Azure Container Apps, we rely on **Qdrant Cloud** to provide a fully managed, production-ready vector cluster.
 
-1.  **Create an Azure Storage Account and File Share**:
-    ```bash
-    # Create Storage Account
-    az storage account create \
-      --resource-group RAGPipelineRG \
-      --name ragstorageacct \
-      --location eastus \
-      --sku Standard_LRS
-
-    # Get Storage Key
-    STORAGE_KEY=$(az storage account keys list \
-      --resource-group RAGPipelineRG \
-      --account-name ragstorageacct \
-      --query "[0].value" \
-      --output tsv)
-
-    # Create File Share
-    az storage share create \
-      --name qdrantshare \
-      --account-name ragstorageacct \
-      --account-key $STORAGE_KEY
-    ```
-
-2.  **Create Container Apps Environment**:
-    ```bash
-    az containerapp env create \
-      --name ragEnv \
-      --resource-group RAGPipelineRG \
-      --location eastus
-    ```
-
-3.  **Define Storage Mount in Container Apps Environment**:
-    ```bash
-    az containerapp env storage set \
-      --name ragEnv \
-      --resource-group RAGPipelineRG \
-      --storage-name qdrantMount \
-      --account-name ragstorageacct \
-      --account-key $STORAGE_KEY \
-      --share-name qdrantshare \
-      --access-mode ReadWrite
-    ```
-
-4.  **Deploy Qdrant**:
-    ```bash
-    az containerapp create \
-      --name qdrant \
-      --resource-group RAGPipelineRG \
-      --environment ragEnv \
-      --image qdrant/qdrant:latest \
-      --target-port 6333 \
-      --ingress internal \
-      --min-replicas 1 \
-      --max-replicas 1 \
-      --storage-mounts "qdrantMount:/qdrant/storage"
-    ```
+1.  Navigate to [Qdrant Cloud](https://cloud.qdrant.io/).
+2.  Create a Free Tier cluster.
+3.  Copy the **Cluster URL** and generate an **API Key**.
+4.  You will pass these credentials as environment variables to the Vector API service.
 
 ### Step 5: Deploy the Microservices
 Deploy the backend microservices inside the same Container Apps environment.
@@ -609,7 +554,8 @@ Deploy the backend microservices inside the same Container Apps environment.
       --image ragregistryportal.azurecr.io/rag-vectorapi:latest \
       --target-port 8001 \
       --ingress internal \
-      --env-vars "QDRANT_URL=http://qdrant.internal.ragEnv.eastus.azurecontainerapps.io:6333"
+      --env-vars "QDRANT_URL=https://<your-cluster-id>.<region>.aws.cloud.qdrant.io:6333" \
+                 "QDRANT_API_KEY=your_qdrant_cloud_api_key"
     ```
 
 4.  **Gateway Service (Public Ingress)**:
@@ -854,6 +800,8 @@ Create a `.env` file in the project root:
 ```env
 GROQ_API_KEY=gsk_your_actual_groq_api_key
 FLASK_SECRET_KEY=generate_a_random_secure_string
+QDRANT_URL=https://<your-cluster-id>.<region>.aws.cloud.qdrant.io:6333
+QDRANT_API_KEY=your_qdrant_cloud_api_key
 ```
 
 ### Step 3: Run the Application
@@ -872,7 +820,6 @@ The status column should display `(healthy)` for each service:
 *   `rag-ingestion` at `http://localhost:8002`
 *   `rag-preembed` at `http://localhost:8000`
 *   `rag-vectorapi` at `http://localhost:8001`
-*   `qdrant` at `http://localhost:6333`
 
 ### Step 5: Test the Pipeline
 1. Open `http://localhost:5000` in your browser.

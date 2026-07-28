@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, VectorParams, PointStruct, Filter, FieldCondition, MatchValue
+from qdrant_client.models import Distance, VectorParams, PointStruct, Filter, FieldCondition, MatchValue, PayloadSchemaType
 
 load_dotenv()
 
@@ -16,18 +16,17 @@ logger = logging.getLogger(__name__)
 app = FastAPI(title="RAG Qdrant Vector Database Service")
 
 # ── Qdrant Connection Setup ──────────────────────────────────────────
-# Connects to external Qdrant container using QDRANT_URL
 QDRANT_URL = os.getenv("QDRANT_URL", "http://qdrant:6333")
 QDRANT_API_KEY = os.getenv("QDRANT_API_KEY", "")
 
-COLLECTION_NAME = "rag_documents"
+COLLECTION_NAME = "rag_documents_v2"
 DEFAULT_RELEVANCE_THRESHOLD = 0.25
 
 logger.info("Connecting to Qdrant database: %s", QDRANT_URL)
 client = QdrantClient(url=QDRANT_URL, api_key=QDRANT_API_KEY)
 
 def ensure_collection_exists():
-    """Ensure the shared Qdrant collection is created with 384 dimensions (MiniLM-L6-v2)."""
+    """Ensure the shared Qdrant collection is created with 384 dimensions (MiniLM-L6-v2) and payload indexes."""
     try:
         if not client.collection_exists(COLLECTION_NAME):
             logger.info("Creating shared Qdrant collection '%s'...", COLLECTION_NAME)
@@ -38,6 +37,14 @@ def ensure_collection_exists():
                     distance=Distance.COSINE
                 )
             )
+        
+        # Ensure the payload index exists (Qdrant ignores this safely if it already exists)
+        client.create_payload_index(
+            collection_name=COLLECTION_NAME,
+            field_name="session_id",
+            field_schema=PayloadSchemaType.KEYWORD,
+        )
+        logger.info("Ensured payload index for 'session_id' exists")
     except Exception as e:
         logger.error("Failed to initialize Qdrant collection: %s", e)
 
